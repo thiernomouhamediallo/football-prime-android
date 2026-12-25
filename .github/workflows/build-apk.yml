@@ -54,6 +54,8 @@ jobs:
         run: |
           npm ci
           npm run build
+          sed -i 
+          's|loadUrl("https://appassets.androidplatform.net/index.html")|loadUrl("https://appassets.androidplatform.net/")|' android/app/src/main/java/com/footballprime/game/MainActivity.kt
           rm -rf android/app/src/main/assets/*
           cp -R dist/. android/app/src/main/assets/
           gradle -p android assembleDebug
