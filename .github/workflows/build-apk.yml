@@ -21,7 +21,8 @@ jobs:
         run: |
           unzip -q Football-Prime-Android-Cloud-Build.zip
           test -f football-prime-2/package.json
-          test -d football-prime-2/android
+          test -f football-prime-2/index.html
+          test -f football-prime-2/android/app/src/main/java/com/footballprime/game/MainActivity.kt
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -39,26 +40,57 @@ jobs:
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
           SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | head -n 1)
           test -n "$SDKMANAGER"
+
           yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build application
+      - name: Install dependencies
+        working-directory: football-prime-2
+        run: npm ci
+
+      - name: Build web application
+        working-directory: football-prime-2
+        run: npm run build
+
+      - name: Fix Android home route
         working-directory: football-prime-2
         run: |
-          npm ci
-          npm run build
-          sed -i 
-          's|loadUrl("https://appassets.androidplatform.net/index.html")|loadUrl("https://appassets.androidplatform.net/")|' android/app/src/main/java/com/footballprime/game/MainActivity.kt
+          FILE="android/app/src/main/java/com/footballprime/game/MainActivity.kt"
+
+          sed -i 's#loadUrl("https://appassets.androidplatform.net/index.html")#loadUrl("https://appassets.androidplatform.net/")#' "$FILE"
+
+          grep -F 'loadUrl("https://appassets.androidplatform.net/")' "$FILE"
+
+      - name: Package offline web application
+        working-directory: football-prime-2
+        run: |
+          test -f dist/index.html
           rm -rf android/app/src/main/assets/*
           cp -R dist/. android/app/src/main/assets/
-          gradle -p android assembleDebug
+          test -f android/app/src/main/assets/index.html
+          test -d android/app/src/main/assets/assets
+
+      - name: Build Android APK
+        working-directory: football-prime-2
+        run: gradle -p android assembleDebug
+
+      - name: Verify APK
+        run: |
+          APK="football-prime-2/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
